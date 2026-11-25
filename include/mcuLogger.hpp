@@ -1,3 +1,10 @@
+/**
+ * @file mcuLogger.hpp
+ * @brief Declares mcu::MCULogger, which configures the shared logger.
+ *
+ * @author Priyanshu Srivastava
+ * @date 2026-11-25
+ */
 #pragma once
 #include <chrono>
 #include <ctime>
@@ -8,15 +15,28 @@
 #include <string>
 #include "logger.hpp"
 
+/// Utilities shared by the controller node.
 namespace mcu
 {
 
+/**
+ * @brief Static utility that configures the shared `Logger` once at startup.
+ *
+ * Cannot be instantiated.
+ */
 class MCULogger
 {
 public:
-    // Call once from main() or Stmi2wNode constructor.
-    // All LOG_* calls across the entire HAL then go to:
-    //   ~/logs/StmHAL/<date>/<timestamp>.log
+    /**
+     * @brief Sends all `LOG_*` output to the console and to a log file.
+     *
+     * Call once, from main(). The log file is
+     * `~/logs/<componentName>/<DD_Mon_YYYY>/<YYYYMMDD_HHMMSS>.log` and the
+     * level is DEBUG. If `HOME` is not set, logs go to the console only.
+     *
+     * @param componentName Name of the log folder under `~/logs`
+     *                      (main() passes `"mcu"`).
+     */
     static void init(const std::string& componentName = "MCU")
     {
         const char* home = std::getenv("HOME");
@@ -51,7 +71,9 @@ public:
     }
 
     // Prevent instantiation — this is a pure static utility
+    /// Deleted: MCULogger is not meant to be instantiated.
     MCULogger()  = delete;
+    /// Deleted: MCULogger is not meant to be instantiated.
     ~MCULogger() = delete;
 };
 

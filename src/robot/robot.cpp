@@ -1,3 +1,11 @@
+/**
+ * @file robot.cpp
+ * @brief Implementation of Robot::Robot.
+ *
+ * @author Priyanshu Srivastava
+ * @date 2026-11-25
+ */
+
 #include "robot/robot.hpp"
 #include "managers/i2wManager.hpp"
 #include <ostream>

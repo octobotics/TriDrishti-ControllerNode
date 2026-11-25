@@ -1,3 +1,16 @@
+/**
+ * @file main.cpp
+ * @brief Entry point of the TriDrishti Controller Node (`robot_mcu_node`).
+ *
+ * Sets up logging, starts the Robot::Robot singleton and runs the control
+ * loop until the process receives SIGINT (Ctrl+C).
+ *
+ * @see Robot::Robot, i2wManager, i2wNode
+ *
+ * @author Priyanshu Srivastava
+ * @date 2026-11-25
+ */
+
 #include <atomic>
 #include <chrono>
 #include <csignal>
@@ -14,14 +27,44 @@
 
 namespace
 {
+    /**
+     * @brief Set to `true` when the process should shut down.
+     *
+     * Written by signalHandler() and read by the main loop in main().
+     * It is atomic because the signal handler may run at any time.
+     */
     std::atomic<bool> shutdownRequested{false};
 
+    /**
+     * @brief SIGINT handler that asks the main loop to stop.
+     *
+     * Only sets #shutdownRequested. The actual shutdown (Robot::Robot::stop())
+     * happens in main() after the loop exits.
+     *
+     * The signal number argument is not used.
+     */
     void signalHandler(int)
     {
         shutdownRequested.store(true, std::memory_order_relaxed);
     }
 } // namespace
 
+/**
+ * @brief Starts the controller node and runs its control loop.
+ *
+ * Steps:
+ * -# Installs signalHandler() for SIGINT.
+ * -# Calls mcu::MCULogger::init() with the component name `"mcu"`, so logs go
+ *    to `~/logs/mcu/<date>/<timestamp>.log` and to the console.
+ * -# Prints the path of `ecal-network-udp.yaml` (built from the `CONFIG_DIR`
+ *    compile definition). The profile is not applied by the node yet.
+ * -# Gets the Robot::Robot singleton and calls Robot::Robot::start().
+ * -# Calls Robot::Robot::tick() repeatedly, sleeping 2 ms between calls,
+ *    until `shutdownRequested` becomes `true`.
+ * -# Calls Robot::Robot::stop() to dispose of the node.
+ *
+ * @return 0 after a normal shutdown.
+ */
 int main()
 {
     std::signal(SIGINT, signalHandler);

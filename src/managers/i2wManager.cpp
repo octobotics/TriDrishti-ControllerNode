@@ -1,16 +1,45 @@
+/**
+ * @file i2wManager.cpp
+ * @brief Implementation of i2wManager (node lifecycle) and i2wNode
+ *        (topics, services, control modes and UI watchdog).
+ *
+ * i2wNode merges joystick, mission and correction velocities into the final
+ * `/cmd_vel` according to the active control mode, forwards raster-probe and
+ * move-robot requests, and publishes a zero velocity while the operator UI
+ * cannot be reached.
+ *
+ * @author Priyanshu Srivastava
+ * @date 2026-11-25
+ */
+
 #include "managers/i2wManager.hpp"
 
+/**
+ * @brief Constructs the manager. The node is not created until init().
+ */
 i2wManager::i2wManager()
 {
     LOG_INFO("i2wManager", "Constructor");
 }
 
+/**
+ * @brief Destroys the manager and disposes of the node (see dispose()).
+ */
 i2wManager::~i2wManager()
 {
     dispose();
     LOG_INFO("i2wManager", "Disconstructor");
 }
 
+/**
+ * @brief Fills in the node configuration.
+ *
+ * Sets the node name to `robotMcu` and the namespace to `""`.
+ *
+ * @note The eCAL network profile (`config/ecal-network-udp.yaml`) is not
+ *       applied: that assignment is commented out, so the node communicates
+ *       on the same host only.
+ */
 void i2wManager::config()
 {
     LOG_INFO("i2wManager", "Configuring MCU Node");
@@ -21,6 +50,11 @@ void i2wManager::config()
     //     "src/TriDrishti-ControllerNode/config/ecal-network-udp.yaml";
 }
 
+/**
+ * @brief Creates the i2wNode from the configuration set by config().
+ *
+ * Call config() first. Calling init() again replaces the existing node.
+ */
 void i2wManager::init()
 {
 
@@ -29,6 +63,12 @@ void i2wManager::init()
     m_robotMcuNode = std::make_unique<i2wNode>(m_robotMcuConfig);
 }
 
+/**
+ * @brief Runs the node's setup, which calls i2wNode::OnSetup().
+ *
+ * Prints an error and returns if init() has not been called. The result of
+ * the setup is not checked.
+ */
 void i2wManager::setup()
 {
     if (!m_robotMcuNode)
@@ -40,6 +80,11 @@ void i2wManager::setup()
     m_robotMcuNode->Setup();
 }
 
+/**
+ * @brief Runs one control cycle of the node, which calls i2wNode::OnTick().
+ *
+ * Does nothing if the node has not been created.
+ */
 void i2wManager::tick()
 {
     if (!m_robotMcuNode)
@@ -48,6 +93,12 @@ void i2wManager::tick()
     m_robotMcuNode->Tick();
 }
 
+/**
+ * @brief Destroys the node, which stops and joins its connection-monitor
+ *        thread.
+ *
+ * Safe to call more than once.
+ */
 void i2wManager::dispose()
 {
     if (m_robotMcuNode)
@@ -57,6 +108,53 @@ void i2wManager::dispose()
     }
 }
 
+/**
+ * @brief Creates every topic, service and client, and starts the UI
+ *        connection-monitor thread.
+ *
+ * Subscriptions (best effort, queue depth 32, drop oldest):
+ * - `/joy`: joystick input. Used only while the UI is live. Updates the manual
+ *   velocity, the speed factor and the raster-probe buttons (see the table
+ *   below).
+ * - `/cmd_vel_correction`: correction velocity, stored for publishCmd_Vel().
+ * - `/mission/cmd_vel`: mission velocity, stored for publishCmd_Vel().
+ *
+ * Publishers: `/cmd_vel` and `/cmd_vel_ui`.
+ *
+ * Service servers (reliable, 1000 ms timeout):
+ * - `/move_robot_service`: if the UI is live, forwards the request to
+ *   `/mcu/move_robot_service` and returns `result = true`; otherwise returns
+ *   `result = false`.
+ * - `/controller/control_mode`: switches between ManualJoy and AutoMission.
+ *   Returns `success = 0` when the mode changed and `success = 1` when the
+ *   requested mode is already active or unknown.
+ * - `/controller/control_mode_status`: returns the active mode with
+ *   `success = 0`. Does not change the mode.
+ *
+ * Service clients (2000 ms timeout): `/mcu/move_robot_service`,
+ * `/ui_robot_connection_check`, `/raster_prob_home_service`,
+ * `/raster_prob_move_service`, `/raster_prob_stop_service` and
+ * `/raster_linearActuator_move_service`. A client that cannot be created is
+ * reported and skipped.
+ *
+ * Joystick mapping:
+ * | Input        | Action                                                   |
+ * |--------------|----------------------------------------------------------|
+ * | `axis2`      | linear velocity = -normalize(axis2, 10)                  |
+ * | `axis0`      | angular velocity = -normalize(axis0, 2.5 * speed_factor) |
+ * | deadband     | values with magnitude below 1.0 are set to 0             |
+ * | `button4` (Y)| speed_factor + 1 (max 10), limits sent on `/cmd_vel_ui`  |
+ * | `button0` (A)| speed_factor - 1 (min 1), limits sent on `/cmd_vel_ui`   |
+ * | `button1` (B)| raster probe move right: `{id: -1, direction: true}`     |
+ * | `button2` (X)| raster probe move left: `{id: 1, direction: false}`      |
+ *
+ * The monitor thread calls isConnected() about once per second and stores
+ * the result with setUiLive(). It runs outside the tick so that a slow ping
+ * cannot delay service replies.
+ *
+ * @return i2w::Ok() on success, or i2w::Fail() if a service could not be
+ *         advertised.
+ */
 i2w::LifecycleResult i2wNode::OnSetup() noexcept
 {
     LOG_INFO("i2wNode", "OnSetup");
@@ -357,6 +455,14 @@ i2w::LifecycleResult i2wNode::OnSetup() noexcept
     return i2w::Ok();
 }
 
+/**
+ * @brief Checks whether the operator UI host answers a ping.
+ *
+ * Runs `ping -c 1 -W 1 192.168.0.211`, so it can block for about one
+ * second. Called only from the connection-monitor thread.
+ *
+ * @return `true` if the ping succeeded.
+ */
 bool i2wNode::isConnected()
 {
     // std::string host = "10.0.0.2";
@@ -366,6 +472,12 @@ bool i2wNode::isConnected()
     return (result == 0);
 }
 
+/**
+ * @brief Former UI connection check through `/ui_robot_connection_check`.
+ *
+ * The body is commented out and the function does nothing. The ping-based
+ * connection-monitor thread started in OnSetup() replaced it.
+ */
 void i2wNode::callUiRobotConnectionCheckService()
 {
     // const auto now = std::chrono::steady_clock::now();
@@ -429,6 +541,11 @@ void i2wNode::callUiRobotConnectionCheckService()
     // here blocks OnTick() and prevents control-mode services from replying.
 }
 
+/**
+ * @brief Updates #is_ui_live_ if the value changed.
+ *
+ * @param live `true` if the operator UI can be reached.
+ */
 void i2wNode::setUiLive(bool live)
 {
     if (live == is_ui_live_.load())
@@ -440,6 +557,20 @@ void i2wNode::setUiLive(bool live)
     // std::cout << "UI live: " << (is_ui_live_ ? "true" : "false") << std::endl;
 }
 
+/**
+ * @brief Publishes a message on `/cmd_vel_ui` for the operator UI.
+ *
+ * @param maxLinear  Maximum linear velocity (used when @p setMaxValue is `true`).
+ * @param maxAngular Maximum angular velocity (used when @p setMaxValue is `true`).
+ * @param linear     Current linear velocity (used when @p setMaxValue is `false`).
+ * @param angular    Current angular velocity (used when @p setMaxValue is `false`).
+ * @param setMaxValue `true` to send the limits, `false` to send the current
+ *                    velocity.
+ *
+ * @warning When @p setMaxValue is `true`, both values are written to
+ *          `maxAngularValocity`, so @p maxLinear is never sent and
+ *          `setMaxVelocity` stays `false`. The timestamp is always 0.
+ */
 void i2wNode::publishCmd_Vel_Ui(float maxLinear, float maxAngular, float linear, float angular, bool setMaxValue)
 {
 
@@ -458,6 +589,17 @@ void i2wNode::publishCmd_Vel_Ui(float maxLinear, float maxAngular, float linear,
 
     cmd_vel_uiPublisher_.publish(msgs, static_cast<std::int64_t>(msgs.timestamp));
 }
+/**
+ * @brief Computes and publishes the final `/cmd_vel`, and mirrors it on
+ *        `/cmd_vel_ui`.
+ *
+ * - ManualJoy: joystick velocity + `/cmd_vel_correction`
+ * - AutoMission: `/mission/cmd_vel` + `/cmd_vel_correction`
+ *
+ * Also prints the joystick and correction velocities to the console.
+ *
+ * @note The message timestamp is not updated here.
+ */
 void i2wNode::publishCmd_Vel()
 {
     // cmd val correction value merge
@@ -501,6 +643,15 @@ void i2wNode::publishCmd_Vel()
               << std::endl;
 }
 
+/**
+ * @brief Runs one control cycle.
+ *
+ * Calls publishCmd_Vel(). If the UI is not live, then also publishes a zero
+ * `/cmd_vel` with a fresh timestamp, so the robot stops. Sleeps 10 ms
+ * before returning.
+ *
+ * @return Always i2w::Ok().
+ */
 i2w::LifecycleResult i2wNode::OnTick() noexcept
 {
     callUiRobotConnectionCheckService();
@@ -520,6 +671,13 @@ i2w::LifecycleResult i2wNode::OnTick() noexcept
     return i2w::Ok();
 }
 
+/**
+ * @brief Scales a raw joystick axis value to a velocity.
+ *
+ * @param value      Raw axis value, nominally -32767 to 32767.
+ * @param max_output Output at full deflection.
+ * @return `value / 32767 * max_output`.
+ */
 float i2wNode::normalize(int16_t value, float max_output)
 {
 
