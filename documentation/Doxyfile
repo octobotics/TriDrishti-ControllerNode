@@ -1,0 +1,176 @@
+# ============================================================
+# TriDrishti STM HAL Documentation
+# ============================================================
+
+PROJECT_NAME           = "TriDrishti STM HAL"
+PROJECT_NUMBER         = "1.0"
+PROJECT_BRIEF          = "STM Hardware Abstraction Layer"
+OUTPUT_DIRECTORY       = ./doc
+
+# ------------------------------------------------------------
+# Input
+# ------------------------------------------------------------
+
+INPUT                  = ../README.md ../include ../src 
+USE_MDFILE_AS_MAINPAGE = ../README.md
+MARKDOWN_SUPPORT = YES
+RECURSIVE              = YES
+
+FILE_PATTERNS          = *.h \
+                         *.hpp \
+                         *.c \
+                         *.cc \
+                         *.cpp \
+                         *.cxx
+
+# ------------------------------------------------------------
+# Exclude unwanted directories/files
+# ------------------------------------------------------------
+
+EXCLUDE                = ./test \
+                         ./build \
+                         ./scripts \
+                         ./doc
+
+EXCLUDE_PATTERNS       = */build/* \
+                         */test/* \
+                         */scripts/* \
+                         */doc/*
+
+# ------------------------------------------------------------
+# Extraction
+# ------------------------------------------------------------
+
+EXTRACT_ALL            = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_PROTECTED      = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+EXTRACT_LOCAL_METHODS  = YES
+
+# Include undocumented entities
+WARN_IF_UNDOCUMENTED   = YES
+
+# ------------------------------------------------------------
+# C++ configuration
+# ------------------------------------------------------------
+
+OPTIMIZE_OUTPUT_FOR_C  = NO
+OPTIMIZE_OUTPUT_JAVA   = NO
+
+TYPEDEF_HIDES_STRUCT   = NO
+
+# C++17
+CLANG_ASSISTED_PARSING = YES
+
+# ------------------------------------------------------------
+# Source code
+# ------------------------------------------------------------
+
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = YES
+STRIP_CODE_COMMENTS    = NO
+
+REFERENCES_RELATION    = YES
+REFERENCES_LINK_SOURCE = YES
+
+# ------------------------------------------------------------
+# Directory handling
+# ------------------------------------------------------------
+
+SHOW_FILES             = YES
+SHOW_NAMESPACES        = YES
+SHOW_INCLUDE_FILES     = YES
+
+# Don't treat directories as separate documentation groups
+SORT_GROUP_NAMES       = NO
+
+# ------------------------------------------------------------
+# Class / member documentation
+# ------------------------------------------------------------
+
+SHOW_USED_FILES        = YES
+SHOW_DIRECTORIES       = NO
+
+# ------------------------------------------------------------
+# Graphs
+# ------------------------------------------------------------
+
+HAVE_DOT               = YES
+CLASS_DIAGRAMS         = YES
+COLLABORATION_GRAPH    = YES
+GROUP_GRAPHS           = YES
+UML_LOOK               = YES
+
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+
+INCLUDE_GRAPH          = YES
+INCLUDED_BY_GRAPH      = YES
+
+DIRECTORY_GRAPH        = NO
+
+DOT_IMAGE_FORMAT       = svg
+
+# ------------------------------------------------------------
+# HTML
+# ------------------------------------------------------------
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+
+HTML_TIMESTAMP         = YES
+GENERATE_TREEVIEW      = YES
+TREEVIEW_WIDTH         = 300
+
+DISABLE_INDEX          = NO
+
+# ------------------------------------------------------------
+# LaTeX
+# ------------------------------------------------------------
+
+GENERATE_LATEX         = NO
+
+# ------------------------------------------------------------
+# Other output formats
+# ------------------------------------------------------------
+
+GENERATE_XML           = NO
+GENERATE_MAN            = NO
+GENERATE_RTF            = NO
+GENERATE_DOCBOOK        = NO
+
+# ------------------------------------------------------------
+# Search
+# ------------------------------------------------------------
+
+SEARCHENGINE           = YES
+SERVER_BASED_SEARCH    = NO
+
+# ------------------------------------------------------------
+# Preprocessor
+# ------------------------------------------------------------
+
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+
+EXPAND_ONLY_PREDEF     = NO
+
+# ------------------------------------------------------------
+# Warnings
+# ------------------------------------------------------------
+
+QUIET                  = NO
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_NO_PARAMDOC       = YES
+
+WARN_AS_ERROR          = NO
+
+# ------------------------------------------------------------
+# Encoding
+# ------------------------------------------------------------
+
+INPUT_ENCODING         = UTF-8
+OUTPUT_LANGUAGE        = English
