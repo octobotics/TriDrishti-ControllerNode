@@ -161,6 +161,7 @@ public:
     crawler_i2w_msgs::cmd_vel current_cmd_vel_correction{};
     /// Latest mission velocity (from `/mission/cmd_vel`).
     crawler_i2w_msgs::cmd_vel current_cmd_vel_misssion{};
+    crawler_i2w_msgs::JoyMsgs previous_joy_buttons_{};
 
     /// Used only by the commented-out service-based UI check.
     bool waiting_for_response_{false};
@@ -179,9 +180,13 @@ public:
     std::chrono::steady_clock::time_point next_call_{};
     /// Used only by the commented-out service-based UI check.
     std::chrono::steady_clock::time_point response_deadline_{};
+    std::chrono::steady_clock::time_point next_telemetry_{};
+    std::uint64_t cmd_vel_publish_count_{0};
+    std::uint64_t cmd_vel_publish_errors_{0};
 
     void setUiLive(bool live);
     void publishCmd_Vel();
+    void printTelemetryIfDue() noexcept;
     void callUiRobotConnectionCheckService();
     /// Declared but not defined or used.
     void configerLogger();

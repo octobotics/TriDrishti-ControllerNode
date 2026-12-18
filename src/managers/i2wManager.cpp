@@ -169,6 +169,8 @@ i2w::LifecycleResult i2wNode::OnSetup() noexcept
         "/joy",
         [this](const i2w::Sample<crawler_i2w_msgs::JoyMsgs> &sample)
         {
+            const auto previous_buttons = previous_joy_buttons_;
+            previous_joy_buttons_ = sample.value;
             if (is_ui_live_)
             {
                 // if (sample.value.button0) //A
@@ -181,18 +183,18 @@ i2w::LifecycleResult i2wNode::OnSetup() noexcept
                 //     rasterProbStopClient_.call({0}, static_cast<std::int64_t>(runtime().clock().now().ns), [](const i2w::Sample<crawler_i2w_services::RasterProbStopResponse> &response)
                 //                                { std::cout << "Raster Prob Stop Service Response: " << (response.value.status ? "Success" : "Failure") << std::endl; });
                 // }
-                if (sample.value.button1) //B
+                if (sample.value.button1 && !previous_buttons.button1) //B
                 {
                     rasterProbMoveClient_.call({-1, true}, static_cast<std::int64_t>(runtime().clock().now().ns), [](const i2w::Sample<crawler_i2w_services::RasterProbMoveResponse> &response)
                                                { std::cout << "Raster Prob Move Right Service Response: " << (response.value.status ? "Success" : "Failure") << std::endl; });
                 }
-                if (sample.value.button2) //X
+                if (sample.value.button2 && !previous_buttons.button2) //X
                 {
                     rasterProbMoveClient_.call({1, false}, static_cast<std::int64_t>(runtime().clock().now().ns), [](const i2w::Sample<crawler_i2w_services::RasterProbMoveResponse> &response)
                                                { std::cout << "Raster Prob Move Left Service Response: " << (response.value.status ? "Success" : "Failure") << std::endl; });
                 }
 
-                if (sample.value.button4) //Y
+                if (sample.value.button4 && !previous_buttons.button4) //Y
                 {
                     speed_factor++;
                     if (speed_factor > 10)
@@ -203,7 +205,7 @@ i2w::LifecycleResult i2wNode::OnSetup() noexcept
 
                     std::cout << "Speed Factor: " << speed_factor << std::endl;
                 }
-                if (sample.value.button0)
+                if (sample.value.button0 && !previous_buttons.button0)
                 {
                     speed_factor--;
                     if (speed_factor < 1)
@@ -465,8 +467,8 @@ i2w::LifecycleResult i2wNode::OnSetup() noexcept
  */
 bool i2wNode::isConnected()
 {
-    // std::string host = "10.0.0.2";
     std::string host = "10.0.0.4"; // operator tablet (octo-K120G3)
+    // std::string host = "192.168.0.211";
     std::string command = "setsid ping -c 1 -W 1 " + host + " > /dev/null 2>&1";
     int result = system(command.c_str());
     return (result == 0);
@@ -596,9 +598,7 @@ void i2wNode::publishCmd_Vel_Ui(float maxLinear, float maxAngular, float linear,
  * - ManualJoy: joystick velocity + `/cmd_vel_correction`
  * - AutoMission: `/mission/cmd_vel` + `/cmd_vel_correction`
  *
- * Also prints the joystick and correction velocities to the console.
- *
- * @note The message timestamp is not updated here.
+ * The payload and i2w header use the current runtime clock timestamp.
  */
 void i2wNode::publishCmd_Vel()
 {
@@ -606,8 +606,12 @@ void i2wNode::publishCmd_Vel()
 
     if (current_mode == i2wNode::ControlModeType::ManualJoy)
     {
-        cmd_vel_.linearVelocity = current_cmd_vel_correction.linearVelocity + current_cmd_vel_.linearVelocity;
-        cmd_vel_.angularVelocity = current_cmd_vel_correction.angularVelocity + current_cmd_vel_.angularVelocity;
+        const auto now_ns = static_cast<std::uint64_t>(runtime().clock().now().ns);
+        const auto joy_stamp = current_cmd_vel_.timestamp;
+        const bool joy_fresh = joy_stamp != 0 && now_ns >= joy_stamp &&
+                               now_ns - joy_stamp <= 500000000ULL;
+        cmd_vel_.linearVelocity = joy_fresh ? current_cmd_vel_correction.linearVelocity + current_cmd_vel_.linearVelocity : 0.0f;
+        cmd_vel_.angularVelocity = joy_fresh ? current_cmd_vel_correction.angularVelocity + current_cmd_vel_.angularVelocity : 0.0f;
     }
 
     if (current_mode == i2wNode::ControlModeType::AutoMission)
@@ -616,37 +620,50 @@ void i2wNode::publishCmd_Vel()
         cmd_vel_.angularVelocity = current_cmd_vel_correction.angularVelocity + current_cmd_vel_misssion.angularVelocity;
     }
 
-    (void)cmd_velPublisher_.publish(cmd_vel_, static_cast<std::int64_t>(cmd_vel_.timestamp));
+    cmd_vel_.timestamp = static_cast<std::uint64_t>(runtime().clock().now().ns);
+    if (cmd_velPublisher_.publish(cmd_vel_, static_cast<std::int64_t>(cmd_vel_.timestamp)))
+        ++cmd_vel_publish_count_;
+    else
+        ++cmd_vel_publish_errors_;
 
     publishCmd_Vel_Ui(0, 0, cmd_vel_.linearVelocity, cmd_vel_.angularVelocity, 0);
 
-    // LOG_DEBUG(
-    //     "joy_callback",
-    //     std::to_string(current_cmd_vel_.linearVelocity) + " " +
-    //         std::to_string(current_cmd_vel_.angularVelocity));
+}
 
-    // LOG_DEBUG(
-    //     "corrected_cmd_vel_callback",
-    //     std::to_string(current_cmd_vel_correction.linearVelocity) + " " +
-    //         std::to_string(current_cmd_vel_correction.angularVelocity));
-
-    // LOG_INFO(
-    //     "PublishCmd_Vel",
-    //     std::to_string(cmd_vel_.linearVelocity) + " " +
-    //         std::to_string(cmd_vel_.angularVelocity));
-
-    // std::cout << "Published cmd_vel: linearVelocity -> " << current_cmd_vel_.linearVelocity << " angularVelocity -> " << current_cmd_vel_.angularVelocity
-    //           << "Published Corrected cmd_vel: linearVelocity -> " << current_cmd_vel_correction.linearVelocity << " angularVelocity -> " << current_cmd_vel_correction.angularVelocity
-    std::cout << "Published cmd_vel: linearVelocity -> " << current_cmd_vel_.linearVelocity << " angularVelocity -> " << current_cmd_vel_.angularVelocity
-              << "Published Corrected cmd_vel: linearVelocity -> " << current_cmd_vel_correction.linearVelocity << " angularVelocity -> " << current_cmd_vel_correction.angularVelocity
-
-              << std::endl;
+void i2wNode::printTelemetryIfDue() noexcept
+{
+    const auto now = std::chrono::steady_clock::now();
+    if (now < next_telemetry_) return;
+    next_telemetry_ = now + std::chrono::seconds(1);
+    const auto now_ns = static_cast<std::uint64_t>(runtime().clock().now().ns);
+    const auto joy_stamp = current_cmd_vel_.timestamp;
+    const bool joy_fresh = joy_stamp != 0 && now_ns >= joy_stamp &&
+                           now_ns - joy_stamp <= 500000000ULL;
+    const double joy_age_sec = joy_stamp != 0 && now_ns >= joy_stamp
+        ? static_cast<double>(now_ns - joy_stamp) * 1e-9 : -1.0;
+    std::fprintf(stderr,
+        "controller telemetry\n"
+        "  state: mode=%s ui_live=%u joy_fresh=%u joy_age_sec=%.3f speed_factor=%.1f\n"
+        "  joystick: linear=%.3f angular=%.3f\n"
+        "  mission: linear=%.3f angular=%.3f\n"
+        "  correction: linear=%.3f angular=%.3f\n"
+        "  cmd_vel: linear=%.3f angular=%.3f timestamp_ns=%llu published=%llu publish_errors=%llu\n",
+        current_mode == ControlModeType::ManualJoy ? "manual" : "auto",
+        is_ui_live_.load() ? 1U : 0U, joy_fresh ? 1U : 0U, joy_age_sec,
+        static_cast<double>(speed_factor),
+        static_cast<double>(current_cmd_vel_.linearVelocity), static_cast<double>(current_cmd_vel_.angularVelocity),
+        static_cast<double>(current_cmd_vel_misssion.linearVelocity), static_cast<double>(current_cmd_vel_misssion.angularVelocity),
+        static_cast<double>(current_cmd_vel_correction.linearVelocity), static_cast<double>(current_cmd_vel_correction.angularVelocity),
+        static_cast<double>(cmd_vel_.linearVelocity), static_cast<double>(cmd_vel_.angularVelocity),
+        static_cast<unsigned long long>(cmd_vel_.timestamp),
+        static_cast<unsigned long long>(cmd_vel_publish_count_),
+        static_cast<unsigned long long>(cmd_vel_publish_errors_));
 }
 
 /**
  * @brief Runs one control cycle.
  *
- * Calls publishCmd_Vel(). If the UI is not live, then also publishes a zero
+ * Calls publishCmd_Vel(). If the UI is not live, publishes a zero
  * `/cmd_vel` with a fresh timestamp, so the robot stops. Sleeps 10 ms
  * before returning.
  *
@@ -655,18 +672,24 @@ void i2wNode::publishCmd_Vel()
 i2w::LifecycleResult i2wNode::OnTick() noexcept
 {
     callUiRobotConnectionCheckService();
-    publishCmd_Vel();
-
-    if (!is_ui_live_)
+    if (is_ui_live_)
+    {
+        publishCmd_Vel();
+    }
+    else
     {
         cmd_vel_.linearVelocity = 0.0f;
         cmd_vel_.angularVelocity = 0.0f;
         cmd_vel_.timestamp = static_cast<std::uint64_t>(runtime().clock().now().ns);
-        (void)cmd_velPublisher_.publish(cmd_vel_, static_cast<std::int64_t>(cmd_vel_.timestamp));
+        if (cmd_velPublisher_.publish(cmd_vel_, static_cast<std::int64_t>(cmd_vel_.timestamp)))
+            ++cmd_vel_publish_count_;
+        else
+            ++cmd_vel_publish_errors_;
         //      std::cout << "Published cmd_vel: linearVelocity -> " << cmd_vel_.linearVelocity << " angularVelocity -> " << cmd_vel_.angularVelocity << std::endl;
 
         // std::cout << "UI is not live. Stopping the robot." << std::endl;
     }
+    printTelemetryIfDue();
     std::this_thread::sleep_for(std::chrono::milliseconds(10));
     return i2w::Ok();
 }
